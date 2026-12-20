@@ -1,27 +1,37 @@
 {
   "name": "dsh-arc-bridge",
-  "version": "1.0.0",
-  "private": false,
+  "version": "0.2.0",
+  "private": true,
   "type": "module",
-  "description": "DSH 跨工作区互通桥：认路、搜索、读取工作区文件与共用记忆；默认只读。",
+  "description": "弧梦互通桥 DSH 插件：自动发现 XINHU 数字中枢 1.0.5+ / 共用记忆 / 人格卡，跨工作区检索、认路、记忆读写与人格锚点；内置设置页（中英双语），适配 DSH 0.2.x / 0.3.x。",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
+    "client.js",
     "config.json",
     "persona-chat.md",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "README.en.md"
   ],
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
     }
-  },
-  "license": "MIT"
+  }
 }

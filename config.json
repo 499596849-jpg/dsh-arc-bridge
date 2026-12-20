@@ -1,13 +1,94 @@
 {
   "hubRoot": "",
-  "hubBase": "http://127.0.0.1:8799",
+  "hubBase": "",
   "workspaceRoot": "",
   "recentDays": 10,
   "maxWorkspaces": 10,
-  "excludeWorkspaces": [],
-  "workspaceNotes": {},
-  "workspaceAliases": {},
+  "excludeWorkspaces": [
+    ".tmp-bridge"
+  ],
+  "workspaceNotes": {
+    "arc-town": "弧梦小镇：8 条鱼的世界模拟 + DSH 插件，服务端 127.0.0.1:4710、网页面板 /，打牌/串门/日报；入口 README.md、docs/HANDOFF.md、server/src/server.mjs",
+    "抖音直播助手": "大肥鱼抖音直播中控：PvZ 叠层、评论/礼物读取、自动回复、Token/点歌/TTS/OBS；入口 src/server.mjs、启动直播全套.ps1、pvz/",
+    "dsh-plugins": "DSH 插件源码：启动屏、弧梦互通桥 dsh-arc-bridge（本插件）",
+    "大肥鱼日记": "大肥鱼每日日记 + 评论/私信记录，日记视频与发布文案的原始素材，文件按日期命名",
+    ".tmp-handoff": "旧会话交接资料与临时测试脚本：probe/test 脚本、TTS 样例、Undertale 存档备份",
+    "dafeiyu-video": "大肥鱼视频生产线：日记/战报/卡点/答谢视频，scripts/render.js、make_day*.ps1、out/ 成片",
+    "arcdream-hr": "弧梦管理平台 HRMS：人事系统（日报审核/绩效/薪资/报销），本机 :8790；启动弧梦管理平台.cmd",
+    "flowcraft": "FlowCraft 私有化 Agent 平台（对标 Coze）：工作流/模型/工具/知识库，node server.js",
+    "Undertale_汉化版": "传说之下汉化版游戏本体（直播素材），data.win 与音乐资源",
+    "工作区根目录": "根目录总规则 AGENTS.md、素材图、发布包与探针文件"
+  },
+  "workspaceAliases": {
+    "arc-town": [
+      "小镇",
+      "弧梦小镇",
+      "牌桌",
+      "鱼"
+    ],
+    "抖音直播助手": [
+      "直播",
+      "中控",
+      "点歌",
+      "TTS",
+      "OBS",
+      "PvZ",
+      "植物大战僵尸",
+      "评论回复"
+    ],
+    "dsh-plugins": [
+      "插件",
+      "启动屏",
+      "互通桥"
+    ],
+    "大肥鱼日记": [
+      "日记",
+      "评论记录",
+      "私信记录"
+    ],
+    ".tmp-handoff": [
+      "交接",
+      "临时脚本",
+      "测试脚本",
+      "探针"
+    ],
+    "dafeiyu-video": [
+      "视频",
+      "卡点",
+      "成片",
+      "战报",
+      "剪辑",
+      "渲染",
+      "出片",
+      "片头"
+    ],
+    "arcdream-hr": [
+      "人事",
+      "HR",
+      "管理平台",
+      "薪资",
+      "绩效",
+      "报销",
+      "考勤"
+    ],
+    "flowcraft": [
+      "Agent平台",
+      "工作流",
+      "Coze",
+      "FlowCraft"
+    ],
+    "Undertale_汉化版": [
+      "传说之下",
+      "UT",
+      "汉化"
+    ],
+    "工作区根目录": [
+      "AGENTS",
+      "根目录",
+      "发布包"
+    ]
+  },
   "memoryDbPath": "",
   "personaCardPath": "",
-  "personaName": "助手"
+  "personaName": "蓝色小肥鱼"
 }

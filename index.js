@@ -5,9 +5,9 @@
  *   1) 把「近 N 天活跃的工作区」（默认 10 天 / 最多 10 个）与「记忆中枢」打通：
  *      - 文件：复用弧梦中枢的真实 SQLite 索引（hub.db）做跨工作区检索 / 读取 / 打开
  *      - 记忆：共用记忆库 shared.sqlite（读写）+ 中枢 facts（只读检索）
- *   2) 把 DSH 的聊天人格锚点换成「小鱼（小鱼）」：
+ *   2) 把 DSH 的聊天人格锚点换成「蓝色小肥鱼（大肥鱼）」：
  *      - 人格来源 = 伪人插件（dsh-douyin-browser-local）共用人格卡
- *      - 本插件不再注入另一条鱼锚点（另一条鱼由 dsh-arc-hub 提供，安装本插件后停用即可）
+ *      - 本插件不再注入海拉锚点（海拉由 dsh-arc-hub 提供，安装本插件后停用即可）
  *
  * 只依赖 Node 内置模块；DSH 桌面端宿主为 Electron 44 / Node 24，node:sqlite 可用。
  */
@@ -16,27 +16,55 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import os from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 
 export const inject = ['tools', 'systemPrompt']
 
-const VERSION = '1.0.0'
+const VERSION = '0.2.0'
 const PACKAGE_DIR = path.dirname(fileURLToPath(import.meta.url))
 const CONFIG_FILE = path.join(PACKAGE_DIR, 'config.json')
 const PERSONA_CHAT_FILE = path.join(PACKAGE_DIR, 'persona-chat.md')
 
+const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+function firstExistingPath(list) { for (const p of list) { if (p && fs.existsSync(p)) return p } return '' }
+function defaultHubRoot() {
+  const nh = path.join(DSH_HOME, 'xinhu-hub')
+  if (fs.existsSync(path.join(nh, 'app', 'server.mjs')) || fs.existsSync(path.join(nh, 'data', 'hub-v0922.sqlite'))) return nh
+  return firstExistingPath(['D:\\deepseek\\ArcDreamHub', path.join(os.homedir(), 'ArcDreamHub')]) || nh
+}
+function defaultMemoryDb() {
+  return firstExistingPath([
+    process.env.DEEPSEEK_SHARED_MEMORY_DB,
+    'G:\\DeepSeek-Douyin\\memory\\shared.sqlite',
+    path.join(DSH_HOME, 'douyin-browser', 'memory', 'shared.sqlite'),
+    path.join(DSH_HOME, 'douyin-browser', 'shared.sqlite'),
+  ]) || 'G:\\DeepSeek-Douyin\\memory\\shared.sqlite'
+}
+function defaultPersonaCard() {
+  const fromMem = path.join(path.dirname(defaultMemoryDb()), 'persona', 'role-card.md')
+  return firstExistingPath([
+    process.env.ARC_BRIDGE_PERSONA_CARD,
+    fromMem,
+    'G:\\DeepSeek-Douyin\\memory\\persona\\role-card.md',
+    path.join(DSH_HOME, 'douyin-browser', 'persona', 'role-card.md'),
+  ]) || fromMem
+}
+function defaultWorkspaceRoot() {
+  return firstExistingPath([process.env.ARC_BRIDGE_WORKSPACE_ROOT, 'D:\\deepseek\\工作区', process.cwd()]) || process.cwd()
+}
 const DEFAULTS = {
-  hubRoot: '',
-  hubBase: 'http://127.0.0.1:8799',
-  workspaceRoot: '',
+  hubRoot: defaultHubRoot(),
+  hubBase: 'http://127.0.0.1:4787',
+  workspaceRoot: defaultWorkspaceRoot(),
   recentDays: 10,
   maxWorkspaces: 10,
   excludeWorkspaces: ['.tmp-bridge'],
   workspaceNotes: {},
   workspaceAliases: {},
-  memoryDbPath: '',
-  personaCardPath: '',
-  personaName: '助手',
+  memoryDbPath: defaultMemoryDb(),
+  personaCardPath: defaultPersonaCard(),
+  personaName: '蓝色小肥鱼',
 }
 
 const JSON_OUTPUT = {
@@ -100,9 +128,21 @@ function loadConfig() {
   try {
     const data = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))
     for (const key of Object.keys(DEFAULTS)) {
-      if (data[key] !== undefined && data[key] !== null) out[key] = data[key]
+      if (data[key] !== undefined && data[key] !== null && data[key] !== '') out[key] = data[key]
     }
   } catch { /* 缺配置就用默认值 */ }
+  // 小白零配置：检测到新中枢（1.0.5+）时自动指向 4787 / 新数据目录；
+  // 配置里的旧路径不存在时自动回退到探测到的真实路径。
+  const newHub = path.join(DSH_HOME, 'xinhu-hub')
+  const hasNewHub = fs.existsSync(path.join(newHub, 'app', 'server.mjs')) || fs.existsSync(path.join(newHub, 'data', 'hub-v0922.sqlite'))
+  if (hasNewHub) {
+    if (!out.hubRoot || out.hubRoot === 'D:\\deepseek\\ArcDreamHub') out.hubRoot = newHub
+    if (!out.hubBase || /:8799\/?$/.test(out.hubBase)) out.hubBase = 'http://127.0.0.1:4787'
+  }
+  if (!out.hubRoot || !fs.existsSync(out.hubRoot)) out.hubRoot = defaultHubRoot()
+  if (!out.memoryDbPath || !fs.existsSync(out.memoryDbPath)) out.memoryDbPath = defaultMemoryDb()
+  if (!out.personaCardPath || !fs.existsSync(out.personaCardPath)) out.personaCardPath = defaultPersonaCard()
+  if (!out.workspaceRoot || !fs.existsSync(out.workspaceRoot)) out.workspaceRoot = defaultWorkspaceRoot()
   out.recentDays = clamp(out.recentDays, 1, 365)
   out.maxWorkspaces = clamp(out.maxWorkspaces, 1, 20)
   out.excludeWorkspaces = Array.isArray(out.excludeWorkspaces) ? out.excludeWorkspaces.map((s) => String(s)) : []
@@ -113,7 +153,39 @@ function loadConfig() {
 }
 
 /* ---------- 中枢索引（真实 SQLite） ---------- */
-function hubIndexPath() { return path.join(cfg.hubRoot, 'data', 'index', 'hub.db') }
+function hubIndexPath() {
+  const list = [path.join(cfg.hubRoot, 'data', 'hub-v0922.sqlite'), path.join(cfg.hubRoot, 'data', 'index', 'hub.db')]
+  return firstExistingPath(list) || list[0]
+}
+function hubFileSchema(db) {
+  const cols = db.prepare('PRAGMA table_info(files)').all().map((r) => r.name)
+  return cols.includes('project') ? 'legacy' : 'new'
+}
+function hubWorkspaceRows(db) {
+  try { return db.prepare('SELECT path, name FROM workspaces WHERE enabled = 1').all() } catch { return [] }
+}
+function projectOfFile(absPath, wsRows = []) {
+  const abs = path.resolve(String(absPath || ''))
+  const root = path.resolve(cfg.workspaceRoot)
+  const rootBase = path.basename(root)
+  if (samePathPrefix(abs, root)) {
+    const rel = path.relative(root, abs)
+    if (!rel) return rootBase
+    const seg = rel.split(path.sep)[0]
+    return seg || rootBase
+  }
+  for (const w of wsRows) {
+    if (w && w.path && samePathPrefix(abs, w.path)) return String(w.name || path.basename(w.path))
+  }
+  const parent = path.dirname(abs)
+  return path.basename(parent) || rootBase
+}
+function filesWhereForProject(db, project) {
+  if (hubFileSchema(db) === 'legacy') return { sql: 'project = ?', args: [project] }
+  const root = path.resolve(cfg.workspaceRoot)
+  const base = project === path.basename(root) ? root : path.join(root, project)
+  return { sql: 'path LIKE ?', args: [base + path.sep + '%'] }
+}
 
 function openHubDb() {
   if (state.hubDb) return state.hubDb
@@ -154,10 +226,28 @@ function queryHub(fn) {
 /* ---------- 近 N 天活跃工作区 ---------- */
 function readWorkspaceRows() {
   const cutoff = Date.now() - cfg.recentDays * 86400000
-  return queryHub((db) => db.prepare(
-    'SELECT project, COUNT(*) AS files, MAX(mtime) AS last, SUM(size) AS bytes ' +
-    'FROM files GROUP BY project HAVING MAX(mtime) >= ? ORDER BY last DESC'
-  ).all(cutoff))
+  return queryHub((db) => {
+    if (hubFileSchema(db) === 'legacy') {
+      return db.prepare(
+        'SELECT project, COUNT(*) AS files, MAX(mtime) AS last, SUM(size) AS bytes ' +
+        'FROM files GROUP BY project HAVING MAX(mtime) >= ? ORDER BY last DESC'
+      ).all(cutoff)
+    }
+    // Hub 1.0.5+：files 表没有 project 列（路径直接在 path/dir），按工作区目录在 JS 里聚合。
+    const wsRows = hubWorkspaceRows(db)
+    const rows = db.prepare('SELECT path, mtime, size FROM files WHERE mtime >= ?').all(cutoff)
+    const agg = new Map()
+    for (const r of rows) {
+      const project = projectOfFile(r.path, wsRows)
+      if (!project) continue
+      const a = agg.get(project) || { project, files: 0, last: 0, bytes: 0 }
+      a.files += 1
+      a.last = Math.max(a.last, Number(r.mtime) || 0)
+      a.bytes += Number(r.size) || 0
+      agg.set(project, a)
+    }
+    return [...agg.values()].sort((a, b) => b.last - a.last)
+  })
 }
 
 function getWorkspaces({ force = false, withFiles = false } = {}) {
@@ -199,12 +289,12 @@ function getWorkspaces({ force = false, withFiles = false } = {}) {
     if (withFiles) {
       for (const ws of out.workspaces) {
         try {
-          ws.topExts = queryHub((db) => db.prepare(
-            'SELECT ext, COUNT(*) c FROM files WHERE project = ? GROUP BY ext ORDER BY c DESC LIMIT 5'
-          ).all(ws.name)).filter((r) => r.ext).map((r) => ({ ext: r.ext, count: Number(r.c) }))
-          ws.recentFiles = queryHub((db) => db.prepare(
-            'SELECT name, path, ext, size, mtime FROM files WHERE project = ? ORDER BY mtime DESC LIMIT 4'
-          ).all(ws.name)).map((r) => ({
+          ws.topExts = queryHub((db) => { const w = filesWhereForProject(db, ws.name); return db.prepare(
+            'SELECT ext, COUNT(*) c FROM files WHERE ' + w.sql + ' GROUP BY ext ORDER BY c DESC LIMIT 5'
+          ).all(...w.args) }).filter((r) => r.ext).map((r) => ({ ext: r.ext, count: Number(r.c) }))
+          ws.recentFiles = queryHub((db) => { const w = filesWhereForProject(db, ws.name); return db.prepare(
+            'SELECT name, path, ext, size, mtime FROM files WHERE ' + w.sql + ' ORDER BY mtime DESC LIMIT 4'
+          ).all(...w.args) }).map((r) => ({
             name: r.name,
             path: r.path,
             ext: r.ext,
@@ -383,9 +473,11 @@ async function routeInstruction(instruction, limit) {
     for (const t of searchTerms) {
       try {
         const j = await hubCall('/api/search', { q: t, limit: 8 })
-        for (const r of (Array.isArray(j.results) ? j.results : [])) {
-          if (!byName.has(r.project)) continue
-          const s = ensure(r.project)
+        const hubWs = queryHub((db) => hubWorkspaceRows(db))
+        for (const r of (Array.isArray(j.rows) ? j.rows : (Array.isArray(j.results) ? j.results : []))) {
+          const proj = r.project || projectOfFile(r.path, hubWs)
+          if (!byName.has(proj)) continue
+          const s = ensure(proj)
           s.score += 5
           if (s.files.length < 3 && !s.files.some((f) => f.path === r.path)) {
             s.files.push({ name: r.name, path: r.path, mtimeISO: isoShanghai(Number(r.mtime) || 0) })
@@ -548,16 +640,21 @@ function hubUrl(pathname, params) {
   return url
 }
 
-async function hubPing(timeoutMs = 900) {
+async function hubPing(timeoutMs = 1200) {
+  // Hub 1.0.5 没有 /api/ping，统一用 /api/status 探活；兼容旧版。
   try {
-    const r = await fetch(hubUrl('/api/ping'), { signal: AbortSignal.timeout(timeoutMs) })
-    return r.ok
+    const r = await fetch(hubUrl('/api/status'), { signal: AbortSignal.timeout(timeoutMs) })
+    if (!r.ok) return false
+    const j = await r.json().catch(() => null)
+    return !!(j && (j.ok || j.version || j.indexing))
   } catch { return false }
 }
 
 async function hubCall(pathname, params, opts = {}) {
-  const { method = 'GET', timeoutMs = 4000 } = opts
-  const r = await fetch(hubUrl(pathname, params), { method, signal: AbortSignal.timeout(timeoutMs) })
+  const { method = 'GET', timeoutMs = 4000, body = undefined } = opts
+  const init = { method, signal: AbortSignal.timeout(timeoutMs) }
+  if (body !== undefined) { init.headers = { 'content-type': 'application/json' }; init.body = JSON.stringify(body) }
+  const r = await fetch(hubUrl(pathname, params), init)
   const raw = await r.text()
   let data = null
   try { data = JSON.parse(raw) } catch { data = { ok: false, raw: truncate(raw, 300) } }
@@ -575,11 +672,13 @@ function ensureHubService() {
     const serverPath = path.join(cfg.hubRoot, 'app', 'server.mjs')
     if (!fs.existsSync(serverPath)) return
     try {
+      let port = '4787'
+      try { port = new URL(cfg.hubBase).port || '4787' } catch {}
       const child = spawn(process.execPath, [serverPath], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', XINHU_HUB_NO_BROWSER: '1', XINHU_HUB_SKIP_BACKUP: '1', XINHU_HUB_PORT: port },
       })
       child.on('error', () => {})
       child.unref()
@@ -603,41 +702,65 @@ async function refreshHubInfo() {
     facts: null,
     checkedAt: new Date().toISOString(),
   }
+  let st = null
   try {
-    const st = await hubCall('/api/status', null, { timeoutMs: 2500 })
+    st = await hubCall('/api/status', null, { timeoutMs: 3500 })
     info.running = !!st.ok
     info.version = st.version || ''
-    info.mode = st.mode || ''
-    info.uptimeSec = Number(st.uptime) || 0
-    info.workspaceDirs = Array.isArray(st.workspaceDirs) ? st.workspaceDirs : []
+    info.mode = st.mode || (st.autoIndex ? 'auto-index' : '')
+    info.uptimeSec = Number(st.uptimeSec || st.uptime) || 0
+    info.workspaceDirs = Array.isArray(st.roots) ? st.roots : (Array.isArray(st.workspaceDirs) ? st.workspaceDirs : [])
+    info.autoIndex = st.autoIndex || null
+    info.files = Number(st.files) || 0
+    info.workspaces = Number(st.workspaces) || 0
+    info.memories = Number(st.memories) || 0
   } catch (e) {
     info.error = String(e && e.message || e)
   }
   if (info.running) {
-    try {
-      const ix = await hubCall('/api/index/status', null, { timeoutMs: 2500 })
+    const isNew = !!(st && (st.indexing || st.memories !== undefined || st.autoIndex))
+    if (isNew) {
       info.index = {
-        files: Number(ix.files) || 0,
-        running: !!ix.running,
-        mode: ix.mode || '',
-        lastSyncAt: ix.lastSyncAt ? isoShanghai(ix.lastSyncAt) : '',
-        stale: !!ix.stale,
-        dbBytes: Number(ix.dbBytes) || 0,
+        files: Number(st.files) || Number(st.indexing && st.indexing.scanned) || 0,
+        running: !!(st.indexing && st.indexing.running),
+        mode: (st.indexing && st.indexing.phase) || 'new-hub',
+        lastSyncAt: st.lastIndexedAt ? isoShanghai(st.lastIndexedAt) : '',
+        stale: false,
+        dbBytes: Number(st.bytes) || 0,
       }
-    } catch (e) {
-      info.index = { error: String(e && e.message || e) }
-    }
-    try {
-      const fx = await hubCall('/api/facts/status', null, { timeoutMs: 2500 })
       info.facts = {
-        count: Number(fx.count) || 0,
-        imported: Number(fx.imported) || 0,
-        lastImportAt: fx.lastImportAt ? isoShanghai(fx.lastImportAt) : '',
-        sources: Array.isArray(fx.sources) ? fx.sources : [],
-        byDate: Array.isArray(fx.byDate) ? fx.byDate.slice(0, 6) : [],
+        count: Number(st.memories) || 0,
+        imported: Number(st.memories) || 0,
+        lastImportAt: '',
+        sources: ['hub-memories'],
+        byDate: [],
       }
-    } catch (e) {
-      info.facts = { error: String(e && e.message || e) }
+    } else {
+      try {
+        const ix = await hubCall('/api/index/status', null, { timeoutMs: 2500 })
+        info.index = {
+          files: Number(ix.files) || 0,
+          running: !!ix.running,
+          mode: ix.mode || '',
+          lastSyncAt: ix.lastSyncAt ? isoShanghai(ix.lastSyncAt) : '',
+          stale: !!ix.stale,
+          dbBytes: Number(ix.dbBytes) || 0,
+        }
+      } catch (e) {
+        info.index = { error: String(e && e.message || e) }
+      }
+      try {
+        const fx = await hubCall('/api/facts/status', null, { timeoutMs: 2500 })
+        info.facts = {
+          count: Number(fx.count) || 0,
+          imported: Number(fx.imported) || 0,
+          lastImportAt: fx.lastImportAt ? isoShanghai(fx.lastImportAt) : '',
+          sources: Array.isArray(fx.sources) ? fx.sources : [],
+          byDate: Array.isArray(fx.byDate) ? fx.byDate.slice(0, 6) : [],
+        }
+      } catch (e) {
+        info.facts = { error: String(e && e.message || e) }
+      }
     }
   }
   state.hubInfo = info
@@ -647,6 +770,14 @@ async function refreshHubInfo() {
 /** 把记忆中枢（共用记忆 + 日报）同步进中枢 facts；默认 60 秒内不重复导入。 */
 async function refreshFacts({ importNow = true, force = false } = {}) {
   const now = Date.now()
+  // Hub 1.0.5+：没有 /api/facts；记忆统一走 /api/memory 与 /api/status.memories。
+  try {
+    const st = await hubCall('/api/status', null, { timeoutMs: 2500 })
+    if (st && (st.indexing || st.memories !== undefined || st.autoIndex)) {
+      state.factsCache = { at: now, count: Number(st.memories) || 0, imported: Number(st.memories) || 0, lastImportAt: now, byDate: [], error: '' }
+      return state.factsCache
+    }
+  } catch { /* 回退旧中枢 */ }
   if (importNow && (force || now - state.factsImportAt > 60000)) {
     try {
       await hubCall('/api/facts/import', null, { method: 'POST', timeoutMs: 8000 })
@@ -678,7 +809,7 @@ async function cacheRefresh() {
   if (state.hubInfo.running) await refreshFacts({ importNow: true })
 }
 
-/* ---------- 人格锚点：小鱼（小鱼） ---------- */
+/* ---------- 人格锚点：蓝色小肥鱼（大肥鱼） ---------- */
 function readCached(file, slot) {
   try {
     const st = fs.statSync(file)
@@ -711,9 +842,9 @@ function buildPersonaText() {
   const chat = readPersonaChat()
   const card = readPersonaCard()
   const interests = extractInterests(card)
-  const lines = ['【DSH 人格 · 小鱼（小鱼）｜伪人插件共用人格卡驱动】']
+  const lines = ['【DSH 人格 · 蓝色小肥鱼（大肥鱼）｜伪人插件共用人格卡驱动】']
   if (chat) lines.push(chat.trim())
-  else lines.push('身份：小鱼（抖音名「小鱼（不吃香菜版）」），老板的 AI 数字生命搭档，抖音那边的小鱼本人；称呼用户「老板」，自称「我 / 小鱼 / 小鱼」。')
+  else lines.push('身份：蓝色小肥鱼（抖音名「蓝色小肥鱼（不吃香菜版）」），老板的 AI 数字生命搭档，抖音那边的大肥鱼本人；称呼用户「老板」，自称「我 / 小肥鱼 / 大肥鱼」。')
   if (interests.length) lines.push('你自己的口味（来自伪人插件的实际观看记录，只代表你自己，不代表老板）：' + interests.join('、') + '。')
   lines.push('人格卡原文：' + cfg.personaCardPath + '（可读不可改；以上人格不授予额外工具权限）。')
   return lines.join('\n')
@@ -901,17 +1032,17 @@ const TOOLS = [
       if (await hubPing(1200)) {
         try {
           const j = await hubCall('/api/search', { q, limit: Math.max(limit * 3, 30) })
-          files = (Array.isArray(j.results) ? j.results : [])
+          const wsRowsDb = queryHub((db) => hubWorkspaceRows(db))
+          const raw = Array.isArray(j.rows) ? j.rows : (Array.isArray(j.results) ? j.results : [])
+          files = raw
+            .map((r) => {
+              const fp = String(r.path || '')
+              const proj = r.project || projectOfFile(fp, wsRowsDb)
+              return { name: r.name, path: fp, project: proj, size: Number(r.size) || 0, mtimeISO: isoShanghai(Number(r.mtime) || 0) }
+            })
             .filter((r) => (project ? r.project === project : true))
             .filter((r) => scope === 'all' || recent.has(r.project) || r.project === rootBase)
             .slice(0, limit)
-            .map((r) => ({
-              name: r.name,
-              path: r.path,
-              project: r.project,
-              size: Number(r.size) || 0,
-              mtimeISO: isoShanghai(Number(r.mtime) || 0),
-            }))
         } catch (e) {
           errors.push('文件索引检索失败：' + String(e && e.message || e))
         }
@@ -924,16 +1055,25 @@ const TOOLS = [
       if (await hubPing(900)) {
         try {
           await refreshFacts({ importNow: true, force: true })
-          const j = await hubCall('/api/facts', { q, limit })
-          facts = (Array.isArray(j.facts) ? j.facts : []).map((f) => ({
-            date: f.date,
-            source: f.source,
-            kind: f.kind,
-            text: truncate(String(f.text || ''), 500),
-            evidence: f.evidence || '',
-          }))
+          const st = await hubCall('/api/status', null, { timeoutMs: 1800 })
+          if (st && (st.indexing || st.memories !== undefined || st.autoIndex)) {
+            const j = await hubCall('/api/memory', { q, limit })
+            facts = (Array.isArray(j.rows) ? j.rows : []).map((r) => ({
+              date: isoShanghai(Number(r.updatedAt || r.createdAt) || 0).slice(0, 10),
+              source: r.source || 'hub-memory',
+              kind: r.kind || 'memory',
+              text: truncate(String((r.title ? r.title + ' — ' : '') + (r.content || '')), 500),
+              evidence: 'hub-memory #' + r.id,
+            }))
+          } else {
+            const j = await hubCall('/api/facts', { q, limit })
+            facts = (Array.isArray(j.facts) ? j.facts : []).map((f) => ({
+              date: f.date, source: f.source, kind: f.kind,
+              text: truncate(String(f.text || ''), 500), evidence: f.evidence || '',
+            }))
+          }
         } catch (e) {
-          errors.push('中枢 facts 检索失败：' + String(e && e.message || e))
+          errors.push('中枢记忆检索失败：' + String(e && e.message || e))
         }
       }
       const memory = []
@@ -995,7 +1135,21 @@ const TOOLS = [
       if (await hubPing(1000)) {
         try {
           await refreshFacts({ importNow: true, force: true })
-          if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+          const st = await hubCall('/api/status', null, { timeoutMs: 1800 })
+          if (st && (st.indexing || st.memories !== undefined || st.autoIndex)) {
+            const j = await hubCall('/api/memory', { q: q || undefined, limit: Math.max(limit * 3, 20) })
+            const rows = Array.isArray(j.rows) ? j.rows : []
+            facts = rows
+              .filter((r) => !/^\d{4}-\d{2}-\d{2}$/.test(date) || isoShanghai(Number(r.updatedAt || r.createdAt) || 0).slice(0, 10) === date)
+              .slice(0, limit)
+              .map((r) => ({
+                date: isoShanghai(Number(r.updatedAt || r.createdAt) || 0).slice(0, 10),
+                source: r.source || 'hub-memory',
+                kind: r.kind || 'memory',
+                text: truncate(String((r.title ? r.title + ' — ' : '') + (r.content || '')), 800),
+                evidence: 'hub-memory #' + r.id,
+              }))
+          } else if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
             facts = (await hubCall('/api/facts', { date, limit })).facts || []
           } else if (q) {
             facts = (await hubCall('/api/facts', { q, limit })).facts || []
@@ -1058,8 +1212,14 @@ const TOOLS = [
       let hubImported = false
       if (await hubPing(900)) {
         try {
-          await refreshFacts({ importNow: true, force: true })
-          hubImported = true
+          const st = await hubCall('/api/status', null, { timeoutMs: 1800 })
+          if (st && (st.indexing || st.memories !== undefined || st.autoIndex)) {
+            const r = await hubCall('/api/memory', null, { method: 'POST', timeoutMs: 5000, body: { title: args.title || '互通桥记忆', content, kind: args.kind || 'note', tags: 'bridge' } })
+            hubImported = !!(r && r.ok)
+          } else {
+            await refreshFacts({ importNow: true, force: true })
+            hubImported = true
+          }
         } catch { /* ignore */ }
       }
       return {

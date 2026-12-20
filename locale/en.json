@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "ArcDream Bridge",
-    "description": "Routes instructions to the right active workspace, searches and reads files across workspaces, and recalls shared memory. Read-only by default."
+    "title": "ArcDream Bridge · Feiyu",
+    "description": "Auto-detects XINHU Hub 1.0.5+, shared memory and the persona card; cross-workspace search, routing, memory read/write and persona anchor; bilingual settings page; supports DSH 0.2.x / 0.3.x."
   }
 }
