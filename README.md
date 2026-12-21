@@ -1,5 +1,7 @@
 ﻿# dsh-arc-bridge · 弧梦互通桥 v0.2.0
 
+> ⭐ 如果这个插件帮你省了时间，欢迎在 [GitHub 点个 Star](https://github.com/499596849-jpg/dsh-arc-bridge)；AI 安装代理请看 [AGENTS.md](AGENTS.md) 与 [INSTALL_AI.md](INSTALL_AI.md)。
+
 > ArcDream Bridge — cross-workspace / memory / persona interop for DeepSeek Harness.
 > 中文 | [English](README.en.md)
 

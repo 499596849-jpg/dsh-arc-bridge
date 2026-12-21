@@ -1,5 +1,7 @@
 ﻿# dsh-arc-bridge · ArcDream Bridge v0.2.0
 
+> ⭐ If this plugin saved you time, consider giving it a [GitHub Star](https://github.com/499596849-jpg/dsh-arc-bridge). AI installation agents: see [AGENTS.md](AGENTS.md) and [INSTALL_AI.md](INSTALL_AI.md).
+
 > Cross-workspace, memory and persona interop for DeepSeek Harness.
 > [中文](README.md) | English
 
